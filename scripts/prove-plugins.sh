@@ -2,6 +2,10 @@
 # Proves the jira plugin installs from this checkout with each harness's own CLI:
 # install, assert the skill and the MCP server are listed (Pi: skill only, and no
 # extension from the package, read from its RPC get_commands), uninstall.
+# OpenCode is proved on 2.x through its own server: the skill list from the API and
+# the plugin and MCP lines in its log (a plugin server is absent from `mcp list`).
+# The OpenCode MCP check asserts the `jira-cli` server connected, so it needs `jira`
+# 0.2.0 or later with the `mcp` subcommand on PATH.
 # The Pi extension check sees only extensions that register a command: Pi 1.5.2
 # has no command that lists loaded extensions, so one registering only tools or
 # hooks passes it. Codex is asserted through its own app-server plugin/read.
@@ -20,8 +24,18 @@ opencode_bin="${OPENCODE_BIN:-opencode}"
 pi_bin="${PI_BIN:-pi}"
 
 work="$(mktemp -d)"
-trap 'rm -rf "${work}"' EXIT
-trap 'exit 130' INT TERM
+
+stop_serve() {
+  # The OpenCode server runs in the background of a subshell, so its pid is kept in
+  # a file the exit trap of the top shell can read.
+  if [ -s "${work}/serve.pid" ]; then
+    kill "$(cat "${work}/serve.pid")" 2>/dev/null
+    rm -f "${work}/serve.pid"
+  fi
+}
+
+trap 'stop_serve; rm -rf "${work}"' EXIT
+trap 'exit 130' INT TERM HUP
 
 expect() {
   # expect <label> <pattern> <text>
@@ -99,23 +113,66 @@ prove_codex() {
   return "${status}"
 }
 
+opencode_serve_probe() {
+  # opencode_serve_probe <log file> [<settled pattern>]: starts a private OpenCode
+  # 2.x server on a free loopback port, waits (at most 20 s) for the pattern to show
+  # in its log when one is given, prints the skill list the server answers and stops
+  # only that server. 2.x lists plugin servers nowhere in `mcp list` and has no
+  # `debug skill`, so the server's own API and log are what show a plugin's
+  # registration.
+  rm -f "$1"
+  serve_out="${work}/opencode-serve.out"
+  : >"${serve_out}"
+  export OPENCODE_PASSWORD=prove-plugins
+  "${opencode_bin}" serve --hostname 127.0.0.1 --port 0 >"${serve_out}" 2>&1 &
+  serve_pid=$!
+  printf '%s\n' "${serve_pid}" >"${work}/serve.pid"
+  url=""
+  for _ in $(seq 1 60); do
+    url="$(sed -n 's/.*server listening on \(http:[^ ]*\).*/\1/p' "${serve_out}" | head -n 1)"
+    [ -n "${url}" ] && break
+    sleep 1
+  done
+  if [ -z "${url}" ]; then
+    stop_serve
+    wait "${serve_pid}" 2>/dev/null
+    echo "  opencode serve did not start:" >&2
+    sed 's/^/    /' "${serve_out}" >&2
+    return 1
+  fi
+  # The first request boots the location and loads the plugins; ask again once the log settles.
+  timeout 60 "${opencode_bin}" api --server "${url}" skill.list >/dev/null 2>&1
+  if [ -n "${2:-}" ]; then
+    for _ in $(seq 1 20); do
+      grep -q -e "$2" "$1" 2>/dev/null && break
+      sleep 1
+    done
+  fi
+  listed="$(timeout 60 "${opencode_bin}" api --server "${url}" skill.list 2>&1)"
+  stop_serve
+  wait "${serve_pid}" 2>/dev/null
+  printf '%s\n' "${listed}"
+}
+
 prove_opencode() {
   home="${work}/opencode"
   mkdir -p "${home}/project"
   export HOME="${home}" XDG_CONFIG_HOME="${home}/xdg-config" XDG_DATA_HOME="${home}/xdg-data" \
     XDG_CACHE_HOME="${home}/xdg-cache" XDG_STATE_HOME="${home}/xdg-state"
   cd "${home}/project" || return 1
+  log="${XDG_DATA_HOME}/opencode/log/opencode.log"
   printf '{"plugin":["file://%s/packages/jira-cli-agent"]}\n' "${root}" >opencode.json
   status=0
-  skills="$("${opencode_bin}" debug skill 2>&1)"
-  expect "opencode skill" '"name": "jira-ticket"' "${skills}" || status=1
-  mcp="$("${opencode_bin}" mcp list 2>&1 | strip_ansi)"
-  expect "opencode mcp server" '[[:space:]]jira-cli[[:space:]]' "${mcp}" || status=1
+  skills="$(opencode_serve_probe "${log}" 'mcp connected\|disabled plugin\|failed to load plugin')" || return 1
+  plugin_log="$(grep -a 'jira-cli' "${log}" 2>/dev/null | cut -c1-300)"
+  expect "opencode skill" '"id":"jira-ticket"' "${skills}" || status=1
+  expect "opencode plugin load" 'loading plugin.*jira-cli-agent' "${plugin_log}" || status=1
+  expect "opencode mcp server" 'mcp connected.*server=jira-cli' "${plugin_log}" || status=1
+  expect_absent "opencode plugin load failure" 'failed to load plugin\|disabled plugin' "$(grep -a -e 'failed to load plugin' -e 'disabled plugin' "${log}" 2>/dev/null)" || status=1
   rm -f opencode.json
-  skills="$("${opencode_bin}" debug skill 2>&1)"
-  expect_absent "opencode skill after uninstall" '"name": "jira-ticket"' "${skills}" || status=1
-  mcp="$("${opencode_bin}" mcp list 2>&1 | strip_ansi)"
-  expect_absent "opencode mcp server after uninstall" '[[:space:]]jira-cli[[:space:]]' "${mcp}" || status=1
+  skills="$(opencode_serve_probe "${log}")" || return 1
+  expect_absent "opencode skill after uninstall" '"id":"jira-ticket"' "${skills}" || status=1
+  expect_absent "opencode mcp server after uninstall" 'server=jira-cli' "$(grep -a 'mcp connected' "${log}" 2>/dev/null)" || status=1
   return "${status}"
 }
 

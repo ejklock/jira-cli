@@ -3,8 +3,8 @@
 Gives AI coding agents your Jira Cloud issues through the
 [`jira` CLI](https://github.com/ejklock/jira-cli):
 
-- **OpenCode**: registers the `jira mcp` server (named `jira-cli`) and the
-  `jira-ticket` skill.
+- **OpenCode** (1.x and 2.x): registers the `jira mcp` server (named
+  `jira-cli`) and the `jira-ticket` skill.
 - **Pi**: adds the `jira-ticket` skill, which drives `jira` with `--json`.
 
 Unofficial; not affiliated with Atlassian.

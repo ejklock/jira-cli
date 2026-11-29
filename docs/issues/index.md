@@ -78,3 +78,4 @@ Jira Cloud instance. J0 is the walking skeleton; the rest stack on it.
 * [0067 — clippy needless_bool in the comment-policy test fails -D warnings on the current dev image](0067-clippy-needless-bool-in-the-comment-policy-test-fails-d-warnings-on-the-current-dev-image.md) - closed
 * [0068 — Parallel unit tests fail intermittently on shared process globals](0068-parallel-unit-tests-fail-intermittently-on-shared-process-globals.md) - closed
 * [0069 — jira mcp serves its skill over MCP, runs long calls as tasks and trims its schemas](0069-jira-mcp-serves-its-skill-over-mcp-runs-long-calls-as-tasks-and-trims-its-schemas.md) - closed
+* [0070 — Load jira-cli-agent as an OpenCode 2 plugin](0070-load-jira-cli-agent-as-an-opencode-2-plugin.md) - closed
