@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-11-29
+
+### Fixed
+
+- The `jira-cli-agent` package loads in OpenCode 2.x: its default export
+  registers the `jira-cli` MCP server and the `jira-ticket` skill there, and
+  OpenCode 1.x keeps working
+
 ## [0.2.3] - 2026-11-25
 
 ### Added
