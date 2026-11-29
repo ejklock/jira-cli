@@ -17,7 +17,7 @@ Installing `jira` for an agent takes manual steps per harness: `claude mcp add` 
 
 - Plugins live in this repository, in an npm workspace, mirroring active-collab-cli.
 - Claude Code and Codex install a plugin named `jira-cli` from a git marketplace in this repository (`.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json`). The plugin wires the `jira-cli` MCP server (`jira mcp`) through one root `mcp.json` named by the Claude manifest, keeps a root `plugin.json` for Codex, and ships the `jira-ticket` skill stub.
-- OpenCode and Pi install one npm package, `jira-cli-agent`: OpenCode loads its `config` hook (registers `jira mcp` and the skills path; a user's own MCP entry wins); Pi loads only the skill its `pi` key lists.
+- OpenCode and Pi install one npm package, `jira-cli-agent`: OpenCode 1.x loads its `config` hook (registers `jira mcp` and the skills path; a user's own MCP entry wins); OpenCode 2.x loads its default definition, whose `setup` registers the same server and the `jira-ticket` skill through the MCP and skill editors ([issue 0070](/issues/0070-load-jira-cli-agent-as-an-opencode-2-plugin.md)); Pi loads only the skill its `pi` key lists.
 - The skill stub exists in `install-skill.sh` and in the plugin and package; a check script keeps the copies byte-equal and every manifest name and version equal to `Cargo.toml`.
 - Names `jira-cli` / `jira-cli-agent` chosen by the owner on 2026-11-14. Not taken: `jira-ticket` / `jira-ticket-agent` (the skill name), `jira` / `jira-agent`.
 - Manifests name the author Evaldo Klock and license MIT, as `LICENSE` does.
